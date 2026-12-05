@@ -75,6 +75,19 @@ public class VaultAuthModel implements DBAAuthModel<VaultAuthCredentials>  {
             Properties connectProps) throws DBException
     {
 
+        collectConnectionProperties(dataSource.getContainer(), credentials, configuration, connectProps, true);
+        
+        return credentials;
+    }
+    
+    @Override
+    public void collectConnectionProperties(
+            DBPDataSourceContainer dataSourceContainer,
+            VaultAuthCredentials credentials,
+            DBPConnectionConfiguration configuration,
+            Properties connectProps,
+            boolean collectSecuredProps) throws DBException
+    {
         final var address = getAddress(credentials);
         final var secret = getSecret(credentials);
         final var certificate = getCertificate(credentials);
@@ -109,8 +122,6 @@ public class VaultAuthModel implements DBAAuthModel<VaultAuthCredentials>  {
 
         connectProps.put(DBConstants.DATA_SOURCE_PROPERTY_USER, creds.username());
         connectProps.put(DBConstants.DATA_SOURCE_PROPERTY_PASSWORD, creds.password());
-
-        return credentials;
     }
 
     private String getAddress(VaultAuthCredentials credentials) {
