@@ -40,7 +40,7 @@ vault read database/static-creds/my-role
 # Postgres address: localhost
 # Postgres port: 5434
 # Vault address: http://127.0.0.1:8201
-# Vault secret: database/creds/readonly
+# Vault secret: database/static-creds/my-role
 # Vault token: <empty or /home/froque/.vault-token>
 # Secret Type: Static role
 
