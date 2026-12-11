@@ -22,6 +22,7 @@ import java.security.SecureRandom;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
@@ -47,7 +48,7 @@ final class VaultClientImpl implements VaultClient {
         this.vaultTokenLoader = vaultTokenLoader;
     }
 
-    Optional<String> getLease(
+    private Optional<String> getLease(
             final String leaseId)
             throws Exception {
 
@@ -112,20 +113,28 @@ final class VaultClientImpl implements VaultClient {
             if (credentialsRequest instanceof Request.StaticRequest) {
                 final var username = (String) vaultResponse.getData().get("username");
                 final var password = (String) vaultResponse.getData().get("password");
-                return new Response(username, password);
+                final var ttl = (int)(double) vaultResponse.getData().get("ttl");
+                final var end = Instant.now().plusSeconds(ttl);
+                return new ResponseWithValidator(username, password, () -> Instant.now().isBefore(end));
             } else if (credentialsRequest instanceof Request.DynamicRequest) {
                 final var username = (String) vaultResponse.getData().get("username");
                 final var password = (String) vaultResponse.getData().get("password");
-                return new ResponseWithLease(username, password, vaultResponse.getLeaseId());
+                return new ResponseWithValidator(username, password, () -> {
+                    try {
+                        return getLease(vaultResponse.getLeaseId()).isPresent();
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                });
             } else if (credentialsRequest instanceof Request.KV1Request kv1Request) {
                 final var username = (String) vaultResponse.getData().get(kv1Request.userKey());
                 final var password = (String) vaultResponse.getData().get(kv1Request.passKey());
-                return new Response(username, password);
+                return new SimpleResponse(username, password);
             } else if (credentialsRequest instanceof Request.KV2Request kv2Request) {
                 final var data = (Map<String, String>) vaultResponse.getData().get("data");
                 final var username = data.get(kv2Request.userKey());
                 final var password = data.get(kv2Request.passKey());
-                return new Response(username, password);
+                return new SimpleResponse(username, password);
             } else {
                 throw new IllegalStateException("Unknown request type: " + credentialsRequest.getClass().getName());
             }
@@ -134,10 +143,18 @@ final class VaultClientImpl implements VaultClient {
         }
     }
 
-    private record Response(String username, String password) implements Credentials {
+    interface Validator {
+        boolean isValid();
     }
 
-    private record ResponseWithLease(String username, String password, String leaseId) implements Credentials, Lease {
+    private record ResponseWithValidator(String username, String password, Validator validator) implements Credentials {
+        @Override
+        public boolean isValid() {
+            return validator.isValid();
+        }
+    }
+
+    private record SimpleResponse(String username, String password) implements Credentials {
     }
 
     private HttpClient getClient(Optional<Path> certificate) throws Exception {
